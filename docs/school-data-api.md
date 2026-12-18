@@ -82,3 +82,23 @@ V2 和 V1 一样：自己的数据库，自己做权限。平台接口只用来*
 找平台或接口管理员（不急）：`listOrganizationEmployees` 的分页参数授权。`search` 已经能一次取全校。
 
 另外，平台上有官方 skill「数据小助手」（`gewu-data`），用学校登录就能直接查数据中台，不用建应用，适合临时查数。
+
+## 八、12-18 晚第二次查：学号和教室名称
+
+委托人认为学号应该能拉到，教室名既然有课表也应该能拉到，所以又查了一次（只读，不记真实值）。
+
+**教室名称：平台上没有。**
+- 用 Room、Classroom、Venue、Space、Building、场地、教室、考场等词搜数据目录，又扫了全部 121 项服务的字段名，没有任何教室、场地对象，也没有教室名字段。
+- 只有 `TimetableLesson.roomId`。它不是外键，没有说明，查询不支持 expand/include/join。本学期课表前 10500 行里 96.8% 填了 roomId，共约 140 个不同的 roomId。再往后翻页报 400，按日期分段扫被限流（42903），全量没跑完。
+- 测验（ceyan）、考勤事件里也没有考场或教室字段。课堂考勤课次接口按猜的路径调返回 401，没查成。
+
+**学号：所有来源都被遮住，没有自助解开的办法。**
+- `object.Student.studentNo` 敏感等级 L3，查询返回 200 但值全是 `***`，`meta.masked` 里标着 studentNo。按学号过滤返回 403（40308）；加 purpose、unmask 参数返回 400。
+- 另外三个带 studentNo 的对象（StudentIdentity、HomeworkSubmission、StudentBehaviorRecord）也全是 `***`。
+- 测验名册的 studentId 和 Student 表 598 人 100% 对得上，是平台 userId（12 位数字），不是学号。`classes.listStudents` 也只有 userId。
+- 官方 skill 文档写的办法：由数据中台管理员给应用提权，命令形如 `onto-admin app grant -key <应用> -pattern <对象编码> -max-level <等级>`；遇到 403 类错误，把服务编码和错误码交给管理员。
+
+**要做的事**
+1. 找数据中台管理员，把 `object.Student`（必要时加 `StudentIdentity`）的最高等级 L3 开给「考务取数测试」以及以后的 V2 应用。开了以后学号能明文取，再用 userId 关联其他数据。
+2. 教室名二选一：请中台加教室对象或在课表里加 roomName；或者从排课系统导出一张 roomId 对教室名的对照表（约 140 行），由教务导入。
+3. 都不行时的退路：教务导入学号表和教室表，用平台 userId 当关联键。
