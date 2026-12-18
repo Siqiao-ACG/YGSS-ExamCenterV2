@@ -102,3 +102,27 @@ V2 和 V1 一样：自己的数据库，自己做权限。平台接口只用来*
 1. 找数据中台管理员，把 `object.Student`（必要时加 `StudentIdentity`）的最高等级 L3 开给「考务取数测试」以及以后的 V2 应用。开了以后学号能明文取，再用 userId 关联其他数据。
 2. 教室名二选一：请中台加教室对象或在课表里加 roomName；或者从排课系统导出一张 roomId 对教室名的对照表（约 140 行），由教务导入。
 3. 都不行时的退路：教务导入学号表和教室表，用平台 userId 当关联键。
+
+## 九、12-18 晚第三次查：往届选课、课时计划、云谷课堂、对人（阶段结果）
+
+委托人的规则：校内数据能走接口的都走接口。本节是阶段结果，数据中台从 22:30 起一直限流（42903），条数和教室比对还在补。
+
+**最大的发现：`aicenter` CLI 的 request 命令能用委托人的身份只读调学校教务平台（smart-scheduling）和云谷课堂（task.yungu.org）的原始接口**，不用浏览器、不用插件。部署好的应用后端能不能也这样调，还没验证，要问平台。
+
+**1. 往届选课、课时计划：对象都有，条数和最早学期待补**
+- 数据中台有：`event.StudentCourseSelection` 学生选课（studentId、semesterId、planId、courseId、classId、selectType 自主/指派、status、isLocked）；`object.CourseSelectionPlan` 选课活动；`object.CoursePlan` 课时计划（totalLesson、**weekLesson 周课时**、teacherIds）；`object.CourseOffering` 开课目录；`object.TeachingAssignment`（weekLessons）；`object.StudentClassMembership` 按学期、含已离班。
+- 周课时有现成字段，不用从课表反算。
+
+**2. 自主性等级、活动名单：AI 平台没有，源系统接口能读**
+- 数据中台 121 项、gateway 的 classroom/tasks/teams 等都没有自主性等级。
+- 云谷课堂 `GET /api/listAutonomyEvaluation`（type=all，stage 3 初中 / 4 高中）：初中 328 + 高中 270 = 598 行，字段 stuId、studentNo、autonomyEvaluation（0–3）。高中 268 人有等级，初中目前全空。
+- 教务平台 `GET /api/searchStudent`：3116 人，字段 id、name、englishName、grade、gradeName。
+
+**3. 对人：能一一对上**
+- 学生：测验名册 studentId（平台 userId）598 个，和教务平台学生组织树（`/api/teaching/student/listOrgTree`）中学部 598 个 userId **100% 重合**；云谷课堂自主性列表的 stuId 也是这 598 个。编号不全是 12 位：401 个 12 位，另有 197 个 2–4 位的老账号，三边一致。
+- **学号**：云谷课堂自主性列表里的 studentNo 没打码（9 位数字），高中 270/270 有值。所以中学部的「userId 对学号」可以从接口拿到，不一定要插件，也不一定要等数据中台解开 L3。
+- 结论：V2 学生用平台 userId 作主键；插件或接口补学号、证件号时带上 userId，就能一一对上。
+- 教职工：gateway 员工搜索 481 人，481 个 userId 全在教务平台部门树（1184 人）里；工号抽查 40/40 一致。userId、工号是同一套。
+- 教室：教务平台 `GET /api/address/listAllAddress` 有 328 个场地（id 3–4 位数字，有 name、englishName、capacity）。和课表 roomId 的比对待补。
+
+**要问数据中台**：onto.query 的限流额度；能不能给测试应用放宽；自主性等级、活动名单能不能接进数据中台。
